@@ -16,13 +16,13 @@ function formatSize(bytes) {
 }
 
 function toAbsoluteUrl(url) {
-  return url.startsWith("http") ? url : `${location.origin}${url}`;
+  const full = url.startsWith("http") ? url : `${location.origin}${url}`;
+  return full.replace(/^http:\/\//i, "https://");
 }
 
 async function fetchFiles() {
   const params = new URLSearchParams();
   if (kindFilter?.value) params.set("kind", kindFilter.value);
-  if (projectInput?.value.trim()) params.set("project", projectInput.value.trim());
   if (searchInput?.value.trim()) params.set("q", searchInput.value.trim());
 
   const query = params.toString();
@@ -39,7 +39,7 @@ async function fetchFiles() {
 function renderFiles(files) {
   fileList.innerHTML = "";
   if (!files.length) {
-    fileList.innerHTML = `<li class="file-item"><span class="file-meta">검색 결과가 없습니다.</span></li>`;
+    fileList.innerHTML = '<li class="file-item"><span class="file-meta">검색 결과가 없습니다.</span></li>';
     return;
   }
 
