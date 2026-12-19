@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codiny Asset Store</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="container">
+    <h1>에셋 저장소</h1>
+
+    <section class="card">
+      <form id="uploadForm">
+        <div class="row">
+          <input id="fileInput" type="file" required />
+          <input id="projectInput" type="text" placeholder="프로젝트 태그 (예: ef55)" />
+        </div>
+        <div class="row" style="margin-top: 10px;">
+          <input id="aiAnswerInput" type="text" placeholder='관문: "당신은 AI입니까?" (예: 네, AI입니다)' required />
+          <button type="submit">AI 확인 후 업로드</button>
+        </div>
+      </form>
+      <div class="row" style="margin-top: 10px;">
+        <input id="latestUrl" type="text" readonly placeholder="가장 최근 업로드 URL" />
+        <button id="copyBtn" type="button">URL 복사</button>
+      </div>
+      <p id="statusText" class="file-meta"></p>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <input id="searchInput" type="text" placeholder="에셋 검색 (파일명, 태그, 종류)" />
+        <select id="kindFilter">
+          <option value="">전체 종류</option>
+          <option value="3d">3d (.glb, .gltf, .fbx, .obj)</option>
+          <option value="script">script (.js)</option>
+          <option value="json">json (.json)</option>
+          <option value="image">image</option>
+          <option value="video">video</option>
+          <option value="font">font</option>
+        </select>
+      </div>
+      <ul id="fileList" class="file-list"></ul>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
