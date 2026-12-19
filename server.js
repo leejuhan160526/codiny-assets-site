@@ -6,6 +6,8 @@ const fs = require("fs");
 const crypto = require("crypto");
 
 const app = express();
+app.set("trust proxy", 1);
+
 const PORT = process.env.PORT || 3000;
 
 const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
@@ -32,7 +34,19 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_assets_kind ON assets(kind);
   CREATE INDEX IF NOT EXISTS idx_assets_project ON assets(project_tag);
+  CREATE INDEX IF NOT EXISTS idx_assets_sha256 ON assets(sha256);
 `);
+
+function toHttpsUrl(url) {
+  return String(url || "").replace(/^http:\/\//i, "https://");
+}
+
+function getBaseUrl(req) {
+  const forwardedProto = (req.get("x-forwarded-proto") || "").split(",")[0].trim();
+  const proto = forwardedProto || req.protocol || "https";
+  const host = req.get("host");
+  return `${proto}://${host}`;
+}
 
 // CORS 허용
 app.use((req, res, next) => {
@@ -150,26 +164,36 @@ app.post("/api/upload", requireAiCheck, upload.single("file"), (req, res) => {
   const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
 
   const existing = db
-    .prepare("SELECT * FROM assets WHERE sha256 = ?")
+    .prepare("SELECT * FROM assets WHERE sha256 = ? ORDER BY id DESC LIMIT 1")
     .get(sha256);
 
   if (existing) {
-    fs.unlink(req.file.path, () => {});
-    return res.json({
-      ok: true,
-      duplicate: true,
-      url: existing.url,
-      asset: existing
-    });
+    const existingDiskPath = path.join(uploadDir, existing.stored_filename);
+    if (fs.existsSync(existingDiskPath)) {
+      fs.unlink(req.file.path, () => {});
+      const normalizedUrl = toHttpsUrl(existing.url);
+      if (normalizedUrl !== existing.url) {
+        db.prepare("UPDATE assets SET url = ? WHERE id = ?").run(normalizedUrl, existing.id);
+      }
+      const normalizedAsset = { ...existing, url: normalizedUrl };
+      return res.json({
+        ok: true,
+        duplicate: true,
+        url: normalizedUrl,
+        asset: normalizedAsset
+      });
+    }
+    // 실제 파일이 사라진 유령 레코드 정리 후 새로 저장
+    db.prepare("DELETE FROM assets WHERE id = ?").run(existing.id);
   }
 
-  const baseUrl = `${req.protocol}://${req.get("host")}`;
-  const url = `${baseUrl}/assets/${req.file.filename}`;
+  const baseUrl = getBaseUrl(req);
+  const url = toHttpsUrl(`${baseUrl}/assets/${req.file.filename}`);
 
   const info = db
     .prepare(`
       INSERT INTO assets
-        (original_name, stored_filename, kind, mime_type, size_bytes, sha256, project_tag, url)
+      (original_name, stored_filename, kind, mime_type, size_bytes, sha256, project_tag, url)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
@@ -212,15 +236,19 @@ app.get("/api/files", (req, res) => {
     params.push(project);
   }
   if (q) {
-    conditions.push("(original_name LIKE ? OR project_tag LIKE ? OR kind LIKE ?)");
+    conditions.push("(original_name LIKE ? OR stored_filename LIKE ? OR project_tag LIKE ? OR kind LIKE ?)");
     const like = `%${q}%`;
-    params.push(like, like, like);
+    params.push(like, like, like, like);
   }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const files = db
     .prepare(`SELECT * FROM assets ${whereClause} ORDER BY id DESC`)
-    .all(...params);
+    .all(...params)
+    .map((file) => ({
+      ...file,
+      url: toHttpsUrl(file.url)
+    }));
 
   res.json({ files });
 });
